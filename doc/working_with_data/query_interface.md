@@ -244,7 +244,7 @@ Hash and string conditions can be combined in the same query chain:
 
 ```ruby
 order_items = OrderItem.where(order_id: order_id)
-                       .where('quantity < :min OR quantity > :max', min: 2, max: 10).all
+  .where('quantity < :min OR quantity > :max', min: 2, max: 10).all
 ```
 
 ## Querying: Query or Scan

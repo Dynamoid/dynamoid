@@ -45,9 +45,7 @@ And if you want to delete an author along with all of their books, you must manu
 
 ```ruby
 books = Book.where(author_id: author.id).all
-books.each do |book|
-  book.destroy
-end
+books.each(&:destroy)
 author.destroy
 ```
 

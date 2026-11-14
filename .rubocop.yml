@@ -124,6 +124,18 @@ Layout/ExtraSpacing:
   Exclude:
     - 'README.md'
     - 'doc/**/*'
+Layout/EmptyLineAfterGuardClause:
+  Exclude:
+    - 'README.md'
+    - 'doc/**/*'
+Style/ClassAndModuleChildren:
+  Exclude:
+    - 'README.md'
+    - 'doc/**/*'
+Style/FetchEnvVar:
+  Exclude:
+    - 'README.md'
+    - 'doc/**/*'
 Style/OneClassPerFile:
   Exclude:
     - 'README.md'
