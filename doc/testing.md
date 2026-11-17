@@ -1,60 +1,89 @@
 # Testing
 
-Running automated tests with Dynamoid requires a deliberate testing strategy across several fronts: selecting an execution environment—such as a local emulator or a dedicated AWS sandbox account—preventing accidental data loss in remote environments, tuning configuration for local execution speed, and managing table lifecycles without database transactions.
+Running automated tests with Dynamoid requires configuring a dedicated test environment—typically targeting a local emulator with an isolated table namespace—guarding against accidental changes to remote or non-test tables, and managing table lifecycles and item cleanup without database transactions.
 
 ## Configuration
 
-When running tests against a local emulator (such as DynamoDB Local or LocalStack), configure Dynamoid in `config/environments/test.rb` or `spec/support/dynamoid.rb` to target the local endpoint and tune settings for test execution:
+When running tests against a local emulator (such as DynamoDB Local or LocalStack), configure `config.endpoint` in your test setup (such as `config/environments/test.rb`, `spec/support/dynamoid.rb`, or `test/test_helper.rb`) to route requests to the local service instead of AWS:
 
 ```ruby
 Dynamoid.configure do |config|
-  config.endpoint = ENV.fetch('DYNAMODB_ENDPOINT', 'http://localhost:8000')
-
-  worker_id = ENV['TEST_ENV_NUMBER'] || Process.pid
-  config.namespace = "myapp_test_#{worker_id}"
-
-  config.sync_retry_wait_seconds = 0
-  config.sync_retry_max_times = 5
-
-  config.logger = false
-  config.error_on_scan = true
+  config.endpoint = 'http://localhost:8000'
 end
 ```
 
-Because local emulators create tables immediately, setting `sync_retry_wait_seconds = 0` eliminates the default 2-second polling delay. Suffixing `config.namespace` with `ENV['TEST_ENV_NUMBER']` isolates tables across parallel test workers (such as `parallel_tests`), and `config.error_on_scan = true` fails fast if a query accidentally falls back to a full-table scan.
+Because the AWS SDK requires a region and credentials even when connecting to a local emulator, configure dummy values if they are not already present in the environment (such as in CI containers):
+
+```ruby
+config.region = 'us-west-2'
+config.access_key = 'test'
+config.secret_key = 'test'
+```
+
+To prevent test runs from overwriting or dropping development tables on the same emulator, configure a dedicated `config.namespace` for the test environment. When running tests in parallel across multiple processes, append an environment variable containing a unique worker identifier (such as `ENV['TEST_ENV_NUMBER']`) so each process operates on its own tables:
+
+```ruby
+config.namespace = "myapp_test#{ENV['TEST_ENV_NUMBER']}"
+```
+
+Outside Rails (where Dynamoid uses `Rails.logger`), `config.logger` defaults to `$stdout` at `Logger::INFO` level, printing every database operation into the test output. To silence routine logs while keeping warnings and errors visible, raise the log level:
+
+```ruby
+config.logger.level = Logger::WARN
+```
+
+Alternatively, redirect logs to a file or disable logging:
+
+```ruby
+config.logger = Logger.new('log/test.log')
+# or
+config.logger = false
+```
+
+To catch accidental full-table scans during test runs before they reach production, enable `config.error_on_scan` so Dynamoid raises `Dynamoid::Errors::ScanProhibited` whenever `where` conditions trigger a `Scan` operation:
+
+```ruby
+config.error_on_scan = true
+```
 
 ## Safety Guards
 
-To prevent test runs from accidentally modifying staging or production tables, add a guard in your test helper (`spec/support/dynamoid.rb` or `test/test_helper.rb`) to verify that the suite is running in the `test` environment:
+To prevent test runs from accidentally modifying or dropping development, staging, or production tables, add a guard in your test helper to verify that `Dynamoid.config.namespace` is set to a test namespace:
 
 ```ruby
-env = ENV['APP_ENV'] || ENV['RACK_ENV'] || (Rails.env if defined?(Rails))
-raise 'Tests must run strictly in the test environment!' unless env == 'test'
+unless Dynamoid.config.namespace.to_s.include?('test')
+  raise "Refusing to run tests with non-test namespace: #{Dynamoid.config.namespace.inspect}"
+end
 ```
 
-When your test suite runs against a local emulator, also verify that `Dynamoid.config.endpoint` points to a local address rather than remote AWS:
+When your test suite runs against a local emulator, also verify that `Dynamoid.config.endpoint` points to a local host rather than remote AWS:
 
 ```ruby
-unless Dynamoid.config.endpoint&.start_with?('http://localhost', 'http://127.0.0.1', 'http://localstack')
-  raise 'Expected Dynamoid to point to a local emulator, but found a remote endpoint!'
+host = URI(Dynamoid.config.endpoint.to_s).host
+unless ['localhost', '127.0.0.1'].include?(host)
+  raise "Refusing to run tests against non-local endpoint: #{Dynamoid.config.endpoint.inspect}"
 end
 ```
 
 ## Test Suite Integration
 
-Because DynamoDB does not support rollbackable transactions, test suites cannot isolate test cases by rolling back database state. Instead, test isolation requires managing table lifecycles and clearing stored items between test runs. Dynamoid provides `Dynamoid::TestHelper` to manage provisioning, truncation, and resets.
+Because DynamoDB does not support rollbackable transactions, test suites cannot isolate tests by rolling back database state; instead, use `Dynamoid::TestHelper` to provision tables and clear items between tests.
 
 To provision missing tables once before the test suite starts (or only for specific models when running a subset of tests), call `create_tables`:
 
 ```ruby
 Dynamoid::TestHelper.create_tables
+# or
 Dynamoid::TestHelper.create_tables(User, Post)
 ```
+
+If your models live outside `./app/models`, configure [`config.models_dir`](configuration.md#configmodels_dir) to point to their directory—when called without arguments, `create_tables` only creates tables for models in that directory.
 
 To clear stored items between individual tests while keeping the tables intact, call `truncate_tables`:
 
 ```ruby
 Dynamoid::TestHelper.truncate_tables
+# or
 Dynamoid::TestHelper.truncate_tables(User, Post)
 ```
 
@@ -63,6 +92,8 @@ Because `create_tables` skips tables that already exist, changing a model's prim
 ```ruby
 Dynamoid::TestHelper.drop_tables
 ```
+
+Running `drop_tables` before every test suite run guarantees a fresh schema, while omitting it (or gating it behind an environment variable) avoids recreating unchanged tables on every local test run.
 
 ### RSpec
 
@@ -83,7 +114,7 @@ end
 
 ### Minitest
 
-In projects using Minitest, add the equivalent lifecycle hooks to `test/test_helper.rb`:
+In projects using Minitest (or `ActiveSupport::TestCase` in Rails), add the equivalent lifecycle hooks to `test/test_helper.rb`:
 
 ```ruby
 Dynamoid::TestHelper.drop_tables
@@ -95,11 +126,8 @@ class Minitest::Test
     Dynamoid::TestHelper.truncate_tables
   end
 end
-```
 
-In Rails applications using `ActiveSupport::TestCase`, use the declarative `setup` block instead:
-
-```ruby
+# or in Rails:
 class ActiveSupport::TestCase
   setup do
     Dynamoid::TestHelper.truncate_tables
