@@ -201,7 +201,7 @@ RSpec.describe Dynamoid::Persistence do
         end.to change { obj.reload.viewed_at }
       end
 
-      it 'triggers after_touch callbacks' do
+      it 'triggers after_touch callbacks when touch: true' do
         klass_with_callback = new_class do
           field :age, :integer
           after_touch { ScratchPad << 'run after_touch' }
@@ -212,6 +212,49 @@ RSpec.describe Dynamoid::Persistence do
 
         obj.decrement!(:age, touch: true)
         expect(ScratchPad.recorded).to eq(['run after_touch'])
+      end
+
+      it 'triggers after_touch callbacks when touch specifies attributes' do
+        klass_with_callback = new_class do
+          field :age, :integer
+          field :viewed_at, :datetime
+          after_touch { ScratchPad << 'run after_touch' }
+        end
+
+        obj = klass_with_callback.create!
+        ScratchPad.clear
+
+        obj.decrement!(:age, touch: :viewed_at)
+        expect(ScratchPad.recorded).to eq(['run after_touch'])
+      end
+
+      it 'does not trigger after_touch callbacks when :touch option is not passed' do
+        klass_with_callback = new_class do
+          field :age, :integer
+          after_touch { ScratchPad << 'run after_touch' }
+        end
+
+        obj = klass_with_callback.create!
+        ScratchPad.clear
+
+        obj.decrement!(:age)
+        expect(ScratchPad.recorded).to be_empty
+      end
+
+      it 'does not trigger after_touch callbacks when given touch is falsy' do
+        klass_with_callback = new_class do
+          field :age, :integer
+          after_touch { ScratchPad << 'run after_touch' }
+        end
+
+        obj = klass_with_callback.create!
+        ScratchPad.clear
+
+        obj.decrement!(:age, touch: nil)
+        expect(ScratchPad.recorded).to be_empty
+
+        obj.decrement!(:age, touch: false)
+        expect(ScratchPad.recorded).to be_empty
       end
     end
 
