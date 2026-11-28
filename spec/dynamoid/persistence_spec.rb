@@ -110,6 +110,15 @@ describe Dynamoid::Persistence do
       klass.delete(instance.id)
       expect { klass.find(instance.id) }.to raise_error(Dynamoid::Errors::RecordNotFound)
     end
+
+    it 'supports .execute_partiql' do
+      klass = new_class do
+        field :name
+      end
+      instance = klass.create!(name: 'Alex')
+      klass.execute_partiql("UPDATE \"#{klass.table_name}\" SET name = ? WHERE id = ?", ['Bob', instance.id])
+      expect(klass.find(instance.id).name).to eq 'Bob'
+    end
   end
 
   describe 'instance methods' do
