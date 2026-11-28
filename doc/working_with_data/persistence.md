@@ -350,36 +350,38 @@ user.update_attributes(lock_version: nil)
 
 ## Modifying Items with PartiQL
 
-DynamoDB supports [PartiQL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.html), a SQL-compatible query language that allows inserting, updating, and deleting items using familiar SQL statements through `Dynamoid.adapter.execute`.
+DynamoDB supports [PartiQL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.html), a SQL-compatible query language that allows inserting, updating, and deleting items using familiar SQL statements. Use `execute_partiql` to execute modifying statements directly against DynamoDB and return `nil`.
 
 To insert a new item, execute an `INSERT` statement:
 
 ```ruby
-Dynamoid.adapter.execute(
+User.execute_partiql(
   "INSERT INTO #{User.table_name} VALUE { 'id': ?, 'name': ?, 'age': ? }",
   ['3a9f7216-4726-4aea-9fbc-8554ae9292cb', 'Alex', 28]
-)
+) # => nil
 ```
 
 To modify attributes on an existing item, execute an `UPDATE` statement:
 
 ```ruby
-Dynamoid.adapter.execute(
+User.execute_partiql(
   "UPDATE #{User.table_name} SET age = ? WHERE id = ?",
   [29, '3a9f7216-4726-4aea-9fbc-8554ae9292cb']
-)
+) # => nil
 ```
 
 To remove an item by its primary key, execute a `DELETE` statement:
 
 ```ruby
-Dynamoid.adapter.execute(
+User.execute_partiql(
   "DELETE FROM #{User.table_name} WHERE id = ?",
   ['3a9f7216-4726-4aea-9fbc-8554ae9292cb']
-)
+) # => nil
 ```
 
+Unlike standard SQL, DynamoDB's PartiQL `UPDATE` and `DELETE` are singleton operations: each statement operates on a single item and requires specifying its full primary key in the `WHERE` clause (partition key, and sort key if the table has a composite primary key).
+
 > [!NOTE]
-> Modifications executed via `Dynamoid.adapter.execute` bypass Dynamoid's model lifecycle—validations, callbacks, dirty tracking, automatic timestamps, and optimistic locking are skipped. In addition, Dynamoid does not type-cast parameter values; non-native types (such as `:datetime` or `:date`) must be manually converted to their underlying storage format (such as numeric Unix epoch timestamps or ISO 8601 strings). In PartiQL statements, table names must match the underlying DynamoDB table name (such as `User.table_name`).
+> Dynamoid does not type-cast bind parameter values or convert them to DynamoDB's underlying storage format; non-native types (such as `:datetime` or `:date`) must be passed in their stored representation (such as numeric Unix epoch timestamps or ISO 8601 strings). In PartiQL statements, the table name must equal DynamoDB's table name (such as `User.table_name`).
 
 {{#include ../_includes/feedback.md}}
