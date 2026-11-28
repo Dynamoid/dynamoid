@@ -96,6 +96,10 @@ module Dynamoid
       #   Post.where('size.gt' => 100).where('size.lt' => 200)
       #
       # Internally +where+ performs either +Scan+ or +Query+ operation.
+      # When conditions do not include an equality condition on a partition key,
+      # it falls back to a +Scan+. If +Dynamoid::Config.error_on_scan+ is enabled
+      # and conditions are non-empty, executing the query raises
+      # +Dynamoid::Errors::ScanProhibited+ (unconditional scans such as +Model.all+ are allowed).
       #
       # Conditions can be specified as an expression as well:
       #
@@ -110,6 +114,8 @@ module Dynamoid
       # - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.OperatorsAndFunctions.html
       # - https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Query.FilterExpression.html
       #
+      # @raise [Dynamoid::Errors::ScanProhibited] if +Dynamoid::Config.error_on_scan+ is enabled
+      #   and non-empty conditions fall back to a +Scan+ operation upon execution.
       # @return [Dynamoid::Criteria::Chain]
       # @since 0.2.0
       def where(conditions, placeholders = nil)
@@ -381,29 +387,47 @@ module Dynamoid
         self
       end
 
-      # Force the index name to use for queries.
+      # Force a specific secondary index to use for queries or scans.
       #
-      # By default allows the library to select the most appropriate index.
-      # Sometimes you have more than one index which will fulfill your query's
-      # needs. When this case occurs you may want to force an order. This occurs
-      # when you are searching by hash key, but not specifying a range key.
+      # By default, Dynamoid automatically selects the most appropriate index
+      # using the following precedence:
       #
-      # ```
+      # 1. Table partition key and sort key
+      # 2. Table partition key and Local Secondary Index (LSI) sort key
+      # 3. Global Secondary Index (GSI) with +projected_attributes: :all+ matching partition key and sort key
+      # 4. Table partition key alone
+      # 5. Global Secondary Index (GSI) with +projected_attributes: :all+ matching partition key alone
+      #
+      # Explicit index selection is useful in several scenarios:
+      # - When multiple secondary indexes match the query conditions and you want to ensure a specific index is used.
+      # - When querying an index with partial projection.
+      # - When scanning a sparse index to read only items containing the indexed attribute.
+      #
+      # When querying an index that projects only keys or a subset of attributes, Dynamoid
+      # loads only the projected fields. Non-projected attributes remain +nil+ on instantiated models.
+      #
+      # ```ruby
       # class Comment
       #   include Dynamoid::Document
       #
       #   table key: :post_id
-      #   range_key :author_id
+      #   range :author_id
       #
       #   field :post_date, :datetime
       #
-      #   global_secondary_index name: :time_sorted_comments, hash_key: :post_id, range_key: post_date, projected_attributes: :all
+      #   global_secondary_index name: :time_sorted_comments, hash_key: :post_id, range_key: :post_date, projected_attributes: :all
       # end
       #
+      # # Force a specific index when querying
       # Comment.where(post_id: id).with_index(:time_sorted_comments).scan_index_forward(false)
+      #
+      # # Scan only items present in the index
+      # Comment.with_index(:time_sorted_comments).all
       # ```
       #
-      # @return [Dynamoid::Criteria::Chain]
+      # @param index_name [Symbol, String] name of the secondary index declared on the model
+      # @raise [Dynamoid::Errors::InvalidIndex] if the index does not exist on the model
+      # @return [Dynamoid::Criteria::Chain] self
       def with_index(index_name)
         raise Dynamoid::Errors::InvalidIndex, "Unknown index #{index_name}" unless @source.find_index_by_name(index_name)
 
