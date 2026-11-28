@@ -99,6 +99,31 @@ describe Dynamoid::Fields do
       end
     end
 
+    context 'when only :key_type option specified' do
+      it 'keeps default :id name and changes its declared type without warnings' do
+        expect(Dynamoid.logger).not_to receive(:warn)
+
+        klass = new_class do
+          table key_type: :integer
+        end
+
+        expect(klass.hash_key).to eq(:id)
+        expect(klass.attributes[:id][:type]).to eq(:integer)
+      end
+
+      it 'changes :id attribute actual type' do
+        klass = new_class do
+          table key_type: :integer
+          field :name
+        end
+
+        klass.create!(id: 42, name: 'Alex')
+        obj = klass.find(42)
+        expect(obj.id).to eq(42)
+        expect(obj.name).to eq('Alex')
+      end
+    end
+
     describe 'when :skip_generating_fields option specified' do
       it 'does not create #id and #id= methods when :id field is skipped' do
         klass = new_class do
