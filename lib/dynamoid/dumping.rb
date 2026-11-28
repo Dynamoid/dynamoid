@@ -105,7 +105,7 @@ module Dynamoid
 
     # set -> set
     class SetDumper < Base
-      ALLOWED_TYPES = %i[string integer number date datetime serialized].freeze
+      ALLOWED_TYPES = %i[string integer number date datetime serialized binary].freeze
 
       def process(set)
         return nil if set.is_a?(Set) && set.empty?
@@ -159,7 +159,7 @@ module Dynamoid
 
     # array -> array
     class ArrayDumper < Base
-      ALLOWED_TYPES = %i[string integer number date datetime serialized].freeze
+      ALLOWED_TYPES = %i[string integer number date datetime serialized binary].freeze
 
       def process(array)
         if @options.key?(:of)
@@ -300,6 +300,8 @@ module Dynamoid
     # string -> StringIO
     class BinaryDumper < Base
       def process(value)
+        return nil if value.nil?
+
         store_as_binary = if @options[:store_as_native_binary].nil?
                             Dynamoid.config.store_binary_as_native
                           else
