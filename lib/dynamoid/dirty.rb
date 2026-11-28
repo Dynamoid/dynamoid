@@ -60,8 +60,8 @@ module Dynamoid
 
     # @private
     def update(*)
-      super.tap do
-        clear_changes_information
+      super.tap do |status|
+        clear_changes_information if status
       end
     end
 
