@@ -474,5 +474,18 @@ RSpec.describe Dynamoid::Persistence do
         end
       end
     end
+
+    # see https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html
+    it 'allows reserved words as partition key and sort key' do
+      klass = new_class(partition_key: { name: :order, type: :string }) do
+        range :connection, :string
+        field :city
+      end
+      klass.create_table
+
+      objects = klass.import([{ order: 'order-1', connection: 'conn-1', city: 'Chicago' }])
+
+      expect(objects[0].reload.city).to eql 'Chicago'
+    end
   end
 end
