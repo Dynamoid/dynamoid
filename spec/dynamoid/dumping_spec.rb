@@ -664,6 +664,70 @@ describe 'Dumping' do
         end
       end
 
+      context 'when set of binary' do
+        let(:binary_value) { "\x00\x88\xFF".b }
+
+        context 'with default non-native binary' do
+          let(:class_with_typed_set) do
+            new_class do
+              field :values, :set, of: :binary
+            end
+          end
+
+          it 'stores as a Set of Strings and encodes elements in base64-encoded format' do
+            obj = class_with_typed_set.create(values: Set[binary_value])
+
+            expect(reload(obj).values).to eql(Set[binary_value])
+            expect(raw_attributes(obj)[:values]).to eql(Set[Base64.strict_encode64(binary_value)])
+          end
+        end
+
+        context 'with native binary' do
+          let(:class_with_typed_set) do
+            new_class do
+              field :values, :set, of: { binary: { store_as_native_binary: true } }
+            end
+          end
+
+          it 'stores as a Set of Binary' do
+            obj = class_with_typed_set.create(values: Set[binary_value])
+
+            expect(reload(obj).values).to eql(Set[binary_value])
+            expect(raw_attributes(obj)[:values]).to be_a(Set)
+            expect(raw_attributes(obj)[:values].map(&:class)).to eql([StringIO])
+            expect(raw_attributes(obj)[:values].map(&:string)).to eql([binary_value])
+          end
+        end
+
+        context 'with store_binary_as_native config option' do
+          it 'stores as a Set of Binary if store_binary_as_native config option is true',
+             config: { store_binary_as_native: true } do
+            klass = new_class do
+              field :values, :set, of: :binary
+            end
+
+            obj = klass.create(values: Set[binary_value])
+
+            expect(reload(obj).values).to eql(Set[binary_value])
+            expect(raw_attributes(obj)[:values]).to be_a(Set)
+            expect(raw_attributes(obj)[:values].map(&:class)).to eql([StringIO])
+            expect(raw_attributes(obj)[:values].map(&:string)).to eql([binary_value])
+          end
+
+          it 'stores as a Set of Strings if store_binary_as_native config option is false',
+             config: { store_binary_as_native: false } do
+            klass = new_class do
+              field :values, :set, of: :binary
+            end
+
+            obj = klass.create(values: Set[binary_value])
+
+            expect(reload(obj).values).to eql(Set[binary_value])
+            expect(raw_attributes(obj)[:values]).to eql(Set[Base64.strict_encode64(binary_value)])
+          end
+        end
+      end
+
       context 'when set of custom type' do
         let(:class_with_typed_set) do
           new_class do
@@ -944,6 +1008,70 @@ describe 'Dumping' do
 
           expect(reload(obj).values).to eql([hash])
           expect(raw_attributes(obj)[:values]).to eql([hash.to_json])
+        end
+      end
+
+      context 'with array of binary' do
+        let(:binary_value) { "\x00\x88\xFF".b }
+
+        context 'with default non-native binary' do
+          let(:class_with_typed_array) do
+            new_class do
+              field :values, :array, of: :binary
+            end
+          end
+
+          it 'stores as an Array of Strings and encodes elements in base64-encoded format' do
+            obj = class_with_typed_array.create(values: [binary_value])
+
+            expect(reload(obj).values).to eql([binary_value])
+            expect(raw_attributes(obj)[:values]).to eql([Base64.strict_encode64(binary_value)])
+          end
+        end
+
+        context 'with native binary' do
+          let(:class_with_typed_array) do
+            new_class do
+              field :values, :array, of: { binary: { store_as_native_binary: true } }
+            end
+          end
+
+          it 'stores as an Array of Binary' do
+            obj = class_with_typed_array.create(values: [binary_value])
+
+            expect(reload(obj).values).to eql([binary_value])
+            expect(raw_attributes(obj)[:values]).to be_an(Array)
+            expect(raw_attributes(obj)[:values].map(&:class)).to eql([StringIO])
+            expect(raw_attributes(obj)[:values].map(&:string)).to eql([binary_value])
+          end
+        end
+
+        context 'with store_binary_as_native config option' do
+          it 'stores as an Array of Binary if store_binary_as_native config option is true',
+             config: { store_binary_as_native: true } do
+            klass = new_class do
+              field :values, :array, of: :binary
+            end
+
+            obj = klass.create(values: [binary_value])
+
+            expect(reload(obj).values).to eql([binary_value])
+            expect(raw_attributes(obj)[:values]).to be_an(Array)
+            expect(raw_attributes(obj)[:values].map(&:class)).to eql([StringIO])
+            expect(raw_attributes(obj)[:values].map(&:string)).to eql([binary_value])
+          end
+
+          it 'stores as an Array of Strings if store_binary_as_native config option is false',
+             config: { store_binary_as_native: false } do
+            klass = new_class do
+              field :values, :array, of: :binary
+            end
+
+            obj = klass.create(values: [binary_value])
+
+            expect(reload(obj).values).to eql([binary_value])
+            expect(raw_attributes(obj)[:values]).to eql([Base64.strict_encode64(binary_value)])
+          end
         end
       end
 
