@@ -551,6 +551,46 @@ module Dynamoid
 
         nil
       end
+
+      # Execute a modifying PartiQL statement (+INSERT+, +UPDATE+, or +DELETE+).
+      #
+      # Executes the given PartiQL statement directly against DynamoDB and
+      # returns +nil+.
+      #
+      # Modifications bypass Dynamoid's model lifecycle: validations, callbacks,
+      # dirty tracking, automatic timestamps, and optimistic locking are
+      # skipped. Table names in the statement must match the underlying DynamoDB
+      # table name (such as +User.table_name+). Bind parameter values are passed
+      # directly to DynamoDB without type casting or conversion to DynamoDB's
+      # underlying storage format (for example, +:datetime+ and +:date+ values
+      # must be passed in their stored representation, such as numeric Unix
+      # epoch timestamps or ISO 8601 strings).
+      #
+      # @param statement [String] PartiQL statement
+      # @param parameters [Array] a list of bind parameters (optional)
+      # @return nil
+      #
+      # @example Insert an item
+      #   User.execute_partiql(
+      #     "INSERT INTO \"#{User.table_name}\" VALUE { 'id': ?, 'name': ?, 'age': ? }",
+      #     ['101', 'Alice', 28]
+      #   )
+      #
+      # @example Update an item
+      #   User.execute_partiql(
+      #     "UPDATE \"#{User.table_name}\" SET age = ? WHERE id = ?",
+      #     [29, '101']
+      #   )
+      #
+      # @example Delete an item
+      #   User.execute_partiql(
+      #     "DELETE FROM \"#{User.table_name}\" WHERE id = ?",
+      #     ['101']
+      #   )
+      def execute_partiql(statement, parameters = [])
+        Dynamoid.adapter.execute(statement, parameters)
+        nil
+      end
     end
 
     # Update document timestamps.
