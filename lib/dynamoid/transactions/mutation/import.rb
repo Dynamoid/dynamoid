@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'base'
+require_relative 'builders/put_request_builder'
 
 module Dynamoid
   module Transactions
@@ -65,12 +66,7 @@ module Dynamoid
             attributes_dumped = Dynamoid::Dumping.dump_attributes(model.attributes, @model_class.attributes)
             attributes_dumped = sanitize_item(attributes_dumped)
 
-            {
-              put: {
-                item: attributes_dumped,
-                table_name: @model_class.table_name
-              }
-            }
+            Builders::PutRequestBuilder.new(@model_class, attributes_dumped).request
           end
         end
 

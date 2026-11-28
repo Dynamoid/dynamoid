@@ -519,4 +519,127 @@ RSpec.describe Dynamoid::Transactions::Mutation, '#import' do
       end
     end
   end
+
+  context 'with not unique primary key' do
+    let(:klass_with_composite_key) do
+      new_class do
+        range :age, :integer
+        field :city
+      end
+    end
+
+    context 'with simple key' do
+      before do
+        klass.create_table
+      end
+
+      it 'rolls back the transaction and does not overwrite existing item' do
+        existing = klass.create!(id: '10', city: 'Chicago')
+        imported = nil
+
+        expect do
+          described_class.execute do |t|
+            imported = t.import(klass, [{ id: '20', city: 'Boston' }, { id: '10', city: 'New York' }])
+          end
+        end.to raise_error(Aws::DynamoDB::Errors::TransactionCanceledException)
+
+        expect(klass.count).to eq 1
+        expect(existing.reload.city).to eq 'Chicago'
+        expect(imported).to all(satisfy { |m| !m.persisted? && m.changed? })
+      end
+
+      it 'runs after_rollback callbacks when primary key already exists' do
+        klass_with_callback = new_class do
+          field :city
+          after_rollback { ScratchPad << "after_rollback #{id}" }
+        end
+        klass_with_callback.create_table
+        klass_with_callback.create!(id: '10', city: 'Chicago')
+        ScratchPad.record []
+
+        expect do
+          described_class.execute do |t|
+            t.import(klass_with_callback, [{ id: '20', city: 'Boston' }, { id: '10', city: 'New York' }])
+          end
+        end.to raise_error(Aws::DynamoDB::Errors::TransactionCanceledException)
+
+        expect(ScratchPad.recorded).to contain_exactly('after_rollback 20', 'after_rollback 10')
+      end
+
+      it 'rolls back the transaction when duplicate keys are passed in the same call' do
+        # DynamoDB Local raises TransactionCanceledException, whereas AWS DynamoDB
+        # raises ValidationException when a transaction includes multiple operations on the same item.
+        expect do
+          described_class.execute do |t|
+            t.import(klass, [{ id: '10', city: 'Chicago' }, { id: '10', city: 'New York' }])
+          end
+        end.to raise_error(Aws::Errors::ServiceError)
+
+        expect(klass.count).to eq 0
+      end
+    end
+
+    context 'with composite key' do
+      before do
+        klass_with_composite_key.create_table
+      end
+
+      it 'rolls back the transaction and does not overwrite existing item with same hash and range keys' do
+        existing = klass_with_composite_key.create!(id: '10', age: 42, city: 'Chicago')
+
+        expect do
+          described_class.execute do |t|
+            t.import(klass_with_composite_key, [
+                       { id: '20', age: 30, city: 'Boston' },
+                       { id: '10', age: 42, city: 'New York' }
+                     ])
+          end
+        end.to raise_error(Aws::DynamoDB::Errors::TransactionCanceledException)
+
+        expect(klass_with_composite_key.count).to eq 1
+        expect(existing.reload.city).to eq 'Chicago'
+      end
+
+      it 'imports successfully when hash key matches but range key differs' do
+        klass_with_composite_key.create!(id: '10', age: 42, city: 'Chicago')
+
+        expect do
+          described_class.execute do |t|
+            t.import(klass_with_composite_key, [{ id: '10', age: 43, city: 'New York' }])
+          end
+        end.to change(klass_with_composite_key, :count).by(1)
+      end
+
+      it 'rolls back the transaction when duplicate composite keys are passed in the same call' do
+        # DynamoDB Local raises TransactionCanceledException, whereas AWS DynamoDB
+        # raises ValidationException when a transaction includes multiple operations on the same item.
+        expect do
+          described_class.execute do |t|
+            t.import(klass_with_composite_key, [
+                       { id: '10', age: 42, city: 'Chicago' },
+                       { id: '10', age: 42, city: 'New York' }
+                     ])
+          end
+        end.to raise_error(Aws::Errors::ServiceError)
+
+        expect(klass_with_composite_key.count).to eq 0
+      end
+    end
+  end
+
+  # see https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ReservedWords.html
+  it 'allows reserved words as partition key and sort key' do
+    klass = new_class(partition_key: { name: :order, type: :string }) do
+      range :connection, :string
+      field :city
+    end
+    klass.create_table
+
+    objects = nil
+    described_class.execute do |t|
+      objects = t.import(klass, [{ order: 'order-1', connection: 'conn-1', city: 'Chicago' }])
+    end
+
+    expect(objects[0].reload.city).to eql 'Chicago'
+  end
 end
