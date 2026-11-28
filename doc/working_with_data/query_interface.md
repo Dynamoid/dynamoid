@@ -460,25 +460,20 @@ pages = User.where(active: true).batch(25).find_by_pages
 
 ## Finding Items with PartiQL
 
-DynamoDB supports [PartiQL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.html), a SQL-compatible query language that allows reading and writing items using familiar SQL statements. You can execute raw `SELECT` queries through the adapter using `Dynamoid.adapter.execute`:
+DynamoDB supports [PartiQL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/ql-reference.html), a SQL-compatible query language that allows reading and writing items using familiar SQL statements. Use `find_by_partiql` to execute raw `SELECT` statements and return instantiated models:
 
 ```ruby
-results = Dynamoid.adapter.execute(
+users = User.find_by_partiql(
   "SELECT * FROM #{User.table_name} WHERE id = ?",
   ['3a9f7216-4726-4aea-9fbc-8554ae9292cb']
 )
-# => [{ id: "3a9f7216...", name: "Alice", active: true }]
-
-results.each do |item|
-  puts item[:name]
-end
-# Alice
+# => [#<User id: "3a9f7216...", name: "Alice", active: true>]
 ```
 
-For large result sets, `Dynamoid.adapter.execute` automatically handles pagination and streams items lazily as you iterate.
+Unlike `all` and `each` (which stream items lazily on demand), `find_by_partiql` eagerly fetches all matching items across paginated DynamoDB responses and returns an `Array` of instantiated models (converting stored attribute values back to their declared field types and running `after_initialize` and `after_find` callbacks).
 
 > [!NOTE]
-> Queries executed via `Dynamoid.adapter.execute` return plain Ruby hashes with symbolized keys rather than instantiated `Dynamoid::Document` model instances. In addition, Dynamoid does not type-cast parameter values; non-native types (such as `:datetime` or `:date`) must be manually converted to their underlying storage format (such as numeric Unix epoch timestamps or ISO 8601 strings). In PartiQL statements, table names must match the underlying DynamoDB table name (such as `User.table_name`).
+> Dynamoid does not type-cast bind parameter values or convert them to DynamoDB's underlying storage format; non-native types (such as `:datetime` or `:date`) must be passed in their stored representation (such as numeric Unix epoch timestamps or ISO 8601 strings). In PartiQL statements, the table name must equal DynamoDB's table name (such as `User.table_name`).
 
 {{#include ../_includes/feedback.md}}
 
