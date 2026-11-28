@@ -82,6 +82,55 @@ RSpec.describe Dynamoid::Persistence do
       end
     end
 
+    describe 'partition key value' do
+      it 'generates partition key' do
+        klass.create_table
+        obj, = klass.import([{}])
+
+        expect(obj.id).to be_present
+        expect(raw_attributes(obj)[:id]).to eql obj.id
+      end
+
+      it 'does not override specified partition key' do
+        klass.create_table
+        obj, = klass.import([{ id: '1024' }])
+
+        expect(obj.id).to eql '1024'
+        expect(raw_attributes(obj)[:id]).to eql '1024'
+      end
+    end
+
+    describe 'primary key validation' do
+      it 'raises MissingHashKey if partition key is nil' do
+        klass.create_table
+        allow(SecureRandom).to receive(:uuid).and_return(nil)
+
+        expect do
+          klass.import([{}])
+        end.to raise_error(Dynamoid::Errors::MissingHashKey)
+      end
+
+      it 'raises MissingHashKey if partition key is nil and its type is not :string' do
+        klass = new_class(partition_key: { name: :id, type: :integer })
+        klass.create_table
+
+        expect do
+          klass.import([{}])
+        end.to raise_error(Dynamoid::Errors::MissingHashKey)
+      end
+
+      it 'raises MissingRangeKey if sort key is nil' do
+        klass_with_range = new_class do
+          range :age, :integer
+        end
+        klass_with_range.create_table
+
+        expect do
+          klass_with_range.import([{ id: '1' }])
+        end.to raise_error(Dynamoid::Errors::MissingRangeKey)
+      end
+    end
+
     it 'makes batch operation' do
       klass.create_table
       expect {

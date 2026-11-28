@@ -21,7 +21,9 @@ module Dynamoid
             end
 
             model = @model_class.build(attributes)
-            model.hash_key = SecureRandom.uuid if model.hash_key.nil?
+            if model.hash_key.nil? && hash_key_string?
+              model.hash_key = SecureRandom.uuid
+            end
             model
           end
         end
@@ -77,6 +79,10 @@ module Dynamoid
         def validate_primary_key!(model)
           raise Dynamoid::Errors::MissingHashKey if model.hash_key.nil?
           raise Dynamoid::Errors::MissingRangeKey if @model_class.range_key? && model.range_value.nil?
+        end
+
+        def hash_key_string?
+          @model_class.attributes[@model_class.hash_key][:type] == :string
         end
       end
     end

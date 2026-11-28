@@ -155,8 +155,61 @@ describe Dynamoid::Transactions::Mutation, '#save' do # rubocop:disable RSpec/Mu
     end
   end
 
+  describe 'partition key value' do
+    it 'generates partition key for a new model' do
+      klass.create_table
+      obj = klass.new
+
+      described_class.execute do |txn|
+        txn.save obj
+      end
+
+      expect(obj.id).to be_present
+      expect(raw_attributes(obj)[:id]).to eql obj.id
+    end
+
+    it 'does not override specified partition key for new model' do
+      klass.create_table
+      obj = klass.new(id: '1024')
+
+      expect {
+        described_class.execute do |txn|
+          txn.save obj
+        end
+      }.not_to change { obj.id }
+    end
+
+    it 'does not override partition key for persisted model' do
+      obj = klass.create
+      obj.name = 'Alex'
+
+      expect {
+        described_class.execute do |txn|
+          txn.save obj
+        end
+      }.not_to change { obj.id }
+    end
+  end
+
   describe 'primary key validation' do
     context 'with simple primary key' do
+      context 'when new model' do
+        it 'requires partition key to be specified if its type is not :string' do
+          klass = new_class(partition_key: { name: :id, type: :integer }) do
+            field :name
+          end
+          klass.create_table
+          obj = klass.new(id: nil, name: 'Alex')
+
+          expect {
+            described_class.execute do |txn|
+              txn.save obj
+            end
+          }.to raise_exception(Dynamoid::Errors::MissingHashKey)
+          expect(obj.id).to be_nil
+        end
+      end
+
       context 'with persisted model' do
         it 'requires partition key to be specified' do
           obj = klass.create!(name: 'Alex')
@@ -174,6 +227,22 @@ describe Dynamoid::Transactions::Mutation, '#save' do # rubocop:disable RSpec/Mu
 
     context 'with composite key' do
       context 'when new model' do
+        it 'requires partition key to be specified if its type is not :string' do
+          klass = new_class(partition_key: { name: :id, type: :integer }) do
+            range :age, :integer
+            field :name
+          end
+          klass.create_table
+          obj = klass.new(id: nil, age: 3, name: 'Alex')
+
+          expect {
+            described_class.execute do |txn|
+              txn.save obj
+            end
+          }.to raise_exception(Dynamoid::Errors::MissingHashKey)
+          expect(obj.id).to be_nil
+        end
+
         it 'requires sort key to be specified' do
           obj = klass_with_composite_key.new name: 'Alex', age: nil
 
