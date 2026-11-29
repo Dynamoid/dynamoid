@@ -57,6 +57,50 @@ module Dynamoid
         end
       end
 
+      # Find objects by executing a PartiQL +SELECT+ statement.
+      #
+      # Executes the given PartiQL statement against DynamoDB and instantiates
+      # matching model instances, running +after_initialize+ and +after_find+
+      # callbacks.
+      #
+      # The table name in the statement must equal DynamoDB's table name (such
+      # as +User.table_name+). Bind parameter values are passed directly to
+      # DynamoDB without type casting or serialization (for example, +:datetime+
+      # and +:date+ values must be passed in their underlying storage format,
+      # such as numeric Unix epoch timestamps or ISO 8601 strings).
+      #
+      # Reads are eventually consistent by default. Pass +consistent_read: true+
+      # to perform a strongly consistent read.
+      #
+      # @param statement [String] PartiQL statement
+      # @param parameters [Array] a list of bind parameters (optional)
+      # @param options [Hash] (optional)
+      # @option options [true|false] :consistent_read perform a strongly consistent read
+      # @return [Array<Dynamoid::Document>] matching model instances
+      #
+      # @example Find all items
+      #   User.find_by_partiql("SELECT * FROM #{User.table_name}")
+      #
+      # @example Find items with bind parameters
+      #   User.find_by_partiql("SELECT * FROM #{User.table_name} WHERE name = ?", ['Alice'])
+      #
+      # @example Perform a strongly consistent read
+      #   User.find_by_partiql("SELECT * FROM #{User.table_name} WHERE id = ?", ['101'], consistent_read: true)
+      def find_by_partiql(statement, parameters = [], options = {})
+        if parameters.is_a?(Hash) && options.empty?
+          options = parameters
+          parameters = []
+        end
+
+        items = Dynamoid.adapter.execute(statement, parameters, options.slice(:consistent_read))
+
+        items.map do |item|
+          model = from_database(item)
+          model.run_callbacks :find
+          model
+        end.to_a
+      end
+
       # Find several models at once.
       #
       # Returns objects found by the given array of ids, either hash keys, or

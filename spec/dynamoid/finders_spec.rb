@@ -798,4 +798,123 @@ describe Dynamoid::Finders do
       end
     end
   end
+
+  describe '.find_by_partiql' do
+    let(:klass) do
+      new_class(class_name: 'Document') do
+        field :name
+        field :age, :integer
+      end
+    end
+
+    it 'finds models matching a PartiQL statement' do
+      obj1 = klass.create!(name: 'Alice', age: 30)
+      obj2 = klass.create!(name: 'Bob', age: 25)
+
+      results = klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\"")
+
+      expect(results).to be_an(Array)
+      expect(results).to contain_exactly(obj1, obj2)
+    end
+
+    it 'accepts bind parameters as an array' do
+      obj1 = klass.create!(name: 'Alice', age: 30)
+      klass.create!(name: 'Bob', age: 25)
+
+      results = klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\" WHERE name = ?", ['Alice'])
+
+      expect(results).to eql([obj1])
+    end
+
+    it 'returns an empty array when nothing matches' do
+      klass.create_table
+
+      results = klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\" WHERE name = ?", ['Nobody'])
+
+      expect(results).to eql([])
+    end
+
+    it 'returns persisted and clean models' do
+      klass.create!(name: 'Alice', age: 30)
+
+      model = klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\"").first
+
+      expect(model).to be_persisted
+      expect(model).not_to be_changed
+    end
+
+    it 'undumps attribute values according to declared field types' do
+      klass_with_date = new_class do
+        field :published_on, :date
+        field :count, :integer
+      end
+      obj = klass_with_date.create!(published_on: Date.new(2026, 1, 15), count: 42)
+
+      model = klass_with_date.find_by_partiql("SELECT * FROM \"#{klass_with_date.table_name}\"").first
+
+      expect(model.published_on).to eql(Date.new(2026, 1, 15))
+      expect(model.count).to eql(42)
+      expect(model).to eql(obj)
+    end
+
+    it 'ignores undeclared attributes without raising exceptions' do
+      klass.create_table
+      Dynamoid.adapter.put_item(klass.table_name, id: '1', name: 'Alice', extra: 'ignored')
+
+      model = klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\"").first
+
+      expect(model.id).to eql('1')
+      expect(model.name).to eql('Alice')
+    end
+
+    it 'accepts :consistent_read option with parameters' do
+      klass.create_table
+
+      expect {
+        klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\" WHERE id = ?", ['1'], consistent_read: true)
+      }.to send_request_matching(:ExecuteStatement, { ConsistentRead: true })
+
+      expect {
+        klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\" WHERE id = ?", ['1'], consistent_read: false)
+      }.to send_request_matching(:ExecuteStatement, { ConsistentRead: false })
+    end
+
+    it 'accepts :consistent_read option without parameters' do
+      klass.create_table
+
+      expect {
+        klass.find_by_partiql("SELECT * FROM \"#{klass.table_name}\"", consistent_read: true)
+      }.to send_request_matching(:ExecuteStatement, { ConsistentRead: true })
+    end
+
+    it 'supports STI subclasses' do
+      car = Car.create!(name: 'Sedan')
+      submarine = NuclearSubmarine.create!(name: 'Nautilus')
+
+      results = Vehicle.find_by_partiql("SELECT * FROM \"#{Vehicle.table_name}\"")
+
+      expect(results).to contain_exactly(car, submarine)
+      expect(results.find { |m| m.id == car.id }).to be_a(Car)
+      expect(results.find { |m| m.id == submarine.id }).to be_a(NuclearSubmarine)
+    end
+
+    describe 'callbacks' do
+      before do
+        ScratchPad.record []
+      end
+
+      it 'runs after_initialize and after_find callbacks in proper order' do
+        klass_with_callback = new_class do
+          after_initialize { ScratchPad << 'run after_initialize' }
+          after_find { ScratchPad << 'run after_find' }
+        end
+        klass_with_callback.create!
+
+        ScratchPad.record []
+        klass_with_callback.find_by_partiql("SELECT * FROM \"#{klass_with_callback.table_name}\"")
+
+        expect(ScratchPad.recorded).to eql(['run after_initialize', 'run after_find'])
+      end
+    end
+  end
 end
