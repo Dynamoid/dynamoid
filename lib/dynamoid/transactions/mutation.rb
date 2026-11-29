@@ -910,6 +910,14 @@ module Dynamoid
       # Since DynamoDB limits the total number of actions per transaction,
       # each model created via +#import+ consumes one action from this limit.
       #
+      # There are the following differences between transactional and
+      # non-transactional +#import+:
+      # - transactional +#import+ checks primary key uniqueness and rolls back
+      #   the transaction, raising
+      #   +Aws::DynamoDB::Errors::TransactionCanceledException+, when a primary
+      #   key already exists (non-transactional +#import+ overwrites existing
+      #   items with the same key)
+      #
       # @param model_class [Class] a model class
       # @param array_of_attributes [Array<Hash>] attributes of models
       # @return [Array<Dynamoid::Document>] created models
