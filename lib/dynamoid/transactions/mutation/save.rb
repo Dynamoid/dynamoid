@@ -36,6 +36,10 @@ module Dynamoid
           @model.run_callbacks(:save) do
             @model.run_callbacks(callback_name) do
               @model.run_callbacks(:validate) do
+                if @was_new_record && @model.hash_key.nil? && hash_key_string?
+                  @model.hash_key = SecureRandom.uuid
+                end
+
                 validate_primary_key!
 
                 @aborted = false
@@ -46,10 +50,6 @@ module Dynamoid
 
           if @aborted && @options[:raise_error]
             raise Dynamoid::Errors::RecordNotSaved, @model
-          end
-
-          if @was_new_record && @model.hash_key.nil?
-            @model.hash_key = SecureRandom.uuid
           end
 
           if @model.class.attributes[:lock_version]
@@ -104,8 +104,12 @@ module Dynamoid
         private
 
         def validate_primary_key!
-          raise Dynamoid::Errors::MissingHashKey if !@was_new_record && @model.hash_key.nil?
+          raise Dynamoid::Errors::MissingHashKey if @model.hash_key.nil?
           raise Dynamoid::Errors::MissingRangeKey if @model_class.range_key? && @model.range_value.nil?
+        end
+
+        def hash_key_string?
+          @model_class.attributes[@model_class.hash_key][:type] == :string
         end
 
         def action_request_to_create

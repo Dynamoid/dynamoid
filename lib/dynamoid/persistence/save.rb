@@ -16,9 +16,11 @@ module Dynamoid
       end
 
       def call
-        validate_primary_key!
+        if @model.new_record? && @model.hash_key.nil? && hash_key_string?
+          @model.hash_key = SecureRandom.uuid
+        end
 
-        @model.hash_key = SecureRandom.uuid if @model.hash_key.blank?
+        validate_primary_key!
 
         return true unless @model.changed?
 
@@ -69,8 +71,12 @@ module Dynamoid
       private
 
       def validate_primary_key!
-        raise Dynamoid::Errors::MissingHashKey if !@model.new_record? && @model.hash_key.nil?
+        raise Dynamoid::Errors::MissingHashKey if @model.hash_key.nil?
         raise Dynamoid::Errors::MissingRangeKey if @model.class.range_key? && @model.range_value.nil?
+      end
+
+      def hash_key_string?
+        @model.class.attributes[@model.class.hash_key][:type] == :string
       end
 
       # Should be called after incrementing `lock_version` attribute

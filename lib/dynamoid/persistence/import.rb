@@ -17,6 +17,9 @@ module Dynamoid
 
       def call
         models = @array_of_attributes.map(&method(:build_model))
+        models.each do |model|
+          validate_primary_key!(model)
+        end
 
         unless Dynamoid.config.backoff
           import(models)
@@ -43,8 +46,19 @@ module Dynamoid
         end
 
         @model_class.build(attrs).tap do |model|
-          model.hash_key = SecureRandom.uuid if model.hash_key.blank?
+          if model.hash_key.nil? && hash_key_string?
+            model.hash_key = SecureRandom.uuid
+          end
         end
+      end
+
+      def validate_primary_key!(model)
+        raise Dynamoid::Errors::MissingHashKey if model.hash_key.nil?
+        raise Dynamoid::Errors::MissingRangeKey if @model_class.range_key? && model.range_value.nil?
+      end
+
+      def hash_key_string?
+        @model_class.attributes[@model_class.hash_key][:type] == :string
       end
 
       def import_with_backoff(models)
