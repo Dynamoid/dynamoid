@@ -19,13 +19,10 @@ module Dynamoid
         end
 
         def on_registration
-          @model.run_callbacks(:touch) do
-            @model.increment(@attribute, @by)
-            change = @model.read_attribute(@attribute) - (@model.send(:attribute_was, @attribute) || 0)
-
-            inc_action = Inc.new(@model.class, @model.hash_key, @model.range_value, { @attribute => change, touch: @touch })
-            inc_action.on_registration
-            @action_requests = inc_action.action_requests
+          if @touch
+            @model.run_callbacks(:touch) { increment_and_build_action_requests }
+          else
+            increment_and_build_action_requests
           end
         end
 
@@ -56,6 +53,17 @@ module Dynamoid
 
         def action_requests # rubocop:disable Style/TrivialAccessors
           @action_requests
+        end
+
+        private
+
+        def increment_and_build_action_requests
+          @model.increment(@attribute, @by)
+          change = @model.read_attribute(@attribute) - (@model.send(:attribute_was, @attribute) || 0)
+
+          inc_action = Inc.new(@model.class, @model.hash_key, @model.range_value, { @attribute => change, touch: @touch })
+          inc_action.on_registration
+          @action_requests = inc_action.action_requests
         end
       end
     end

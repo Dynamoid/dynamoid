@@ -1144,7 +1144,12 @@ module Dynamoid
       increment(attribute, by)
       change = read_attribute(attribute) - (attribute_was(attribute) || 0)
 
-      run_callbacks :touch do
+      if touch
+        run_callbacks :touch do
+          self.class.inc(hash_key, range_value, attribute => change, touch: touch)
+          clear_attribute_changes(attribute)
+        end
+      else
         self.class.inc(hash_key, range_value, attribute => change, touch: touch)
         clear_attribute_changes(attribute)
       end
