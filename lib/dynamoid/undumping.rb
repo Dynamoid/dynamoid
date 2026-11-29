@@ -102,7 +102,7 @@ module Dynamoid
     end
 
     class SetUndumper < Base
-      ALLOWED_TYPES = %i[string integer number date datetime serialized].freeze
+      ALLOWED_TYPES = %i[string integer number date datetime serialized binary].freeze
 
       def process(set)
         if @options.key?(:of)
@@ -147,7 +147,7 @@ module Dynamoid
     end
 
     class ArrayUndumper < Base
-      ALLOWED_TYPES = %i[string integer number date datetime serialized].freeze
+      ALLOWED_TYPES = %i[string integer number date datetime serialized binary].freeze
 
       def process(array)
         if @options.key?(:of)
@@ -300,6 +300,8 @@ module Dynamoid
 
     class BinaryUndumper < Base
       def process(value)
+        return nil if value.nil?
+
         store_as_binary = if @options[:store_as_native_binary].nil?
                             Dynamoid.config.store_binary_as_native
                           else
