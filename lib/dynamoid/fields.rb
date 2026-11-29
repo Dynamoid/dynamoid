@@ -219,8 +219,7 @@ module Dynamoid
       #   class Product
       #     include Dynamoid::Document
       #
-      #     table skip_generating_fields: [:id]
-      #     field :id, :integer
+      #     table key_type: :integer
       #   end
       #
       # On-demand billing and TTL:
@@ -267,7 +266,7 @@ module Dynamoid
         timestamps_already_declared = Dynamoid::Config.timestamps
 
         # a default 'id' column is created when Dynamoid::Document is included
-        unless attributes.key? hash_key
+        if !attributes.key?(hash_key) || (hash_key == :id && options[:key_type])
           remove_field :id
           id_already_declared = false
 
