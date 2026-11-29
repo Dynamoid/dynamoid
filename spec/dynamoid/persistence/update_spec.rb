@@ -814,6 +814,58 @@ RSpec.describe Dynamoid::Persistence do
         }.to raise_error(Dynamoid::Errors::StaleObjectError)
       end
     end
+
+    describe 'callbacks' do
+      context 'when a callback aborts updating' do
+        it 'aborts updating and raises RecordNotSaved if callback throws :abort' do
+          if ActiveSupport.version < Gem::Version.new('5.0')
+            skip "Rails 4.x and below don't support aborting with `throw :abort`"
+          end
+
+          klass = new_class do
+            field :name
+            before_update { throw :abort }
+          end
+
+          obj = klass.create!(name: 'Alex')
+          obj.name = 'Alex [Dirty]'
+
+          expect {
+            expect {
+              obj.update! { |t| t.set(name: 'Michael') }
+            }.to raise_error(Dynamoid::Errors::RecordNotSaved) { |error|
+              expect(error.record).to eq(obj)
+            }
+          }.not_to change { klass.find(obj.id).name }
+
+          expect(obj).to be_changed
+        end
+
+        it 'aborts updating and raises RecordNotSaved if around_update does not yield' do
+          klass = new_class do
+            field :name
+            around_update :abort_update
+
+            def abort_update
+              # intentionally do not yield
+            end
+          end
+
+          obj = klass.create!(name: 'Alex')
+          obj.name = 'Alex [Dirty]'
+
+          expect {
+            expect {
+              obj.update! { |t| t.set(name: 'Michael') }
+            }.to raise_error(Dynamoid::Errors::RecordNotSaved) { |error|
+              expect(error.record).to eq(obj)
+            }
+          }.not_to change { klass.find(obj.id).name }
+
+          expect(obj).to be_changed
+        end
+      end
+    end
   end
 
   describe '#update' do
@@ -1178,6 +1230,52 @@ RSpec.describe Dynamoid::Persistence do
             end
           }.to output(expected_output).to_stdout
         }.to output.to_stdout
+      end
+
+      context 'when a callback aborts updating' do
+        it 'aborts updating and returns false if callback throws :abort' do
+          if ActiveSupport.version < Gem::Version.new('5.0')
+            skip "Rails 4.x and below don't support aborting with `throw :abort`"
+          end
+
+          klass = new_class do
+            field :name
+            before_update { throw :abort }
+          end
+
+          obj = klass.create!(name: 'Alex')
+          obj.name = 'Alex [Dirty]'
+
+          result = nil
+          expect {
+            result = obj.update { |t| t.set(name: 'Michael') }
+          }.not_to change { klass.find(obj.id).name }
+
+          expect(result).to eql false
+          expect(obj).to be_changed
+        end
+
+        it 'aborts updating and returns false if around_update does not yield' do
+          klass = new_class do
+            field :name
+            around_update :abort_update
+
+            def abort_update
+              # intentionally do not yield
+            end
+          end
+
+          obj = klass.create!(name: 'Alex')
+          obj.name = 'Alex [Dirty]'
+
+          result = nil
+          expect {
+            result = obj.update { |t| t.set(name: 'Michael') }
+          }.not_to change { klass.find(obj.id).name }
+
+          expect(result).to eql false
+          expect(obj).to be_changed
+        end
       end
     end
 

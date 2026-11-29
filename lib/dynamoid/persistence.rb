@@ -956,15 +956,23 @@ module Dynamoid
     # If a document doesn't meet conditions it raises
     # +Dynamoid::Errors::StaleObjectError+ exception.
     #
+    # If any of the +before_*+ callbacks throws +:abort+ the updating is
+    # cancelled and +update!+ raises +Dynamoid::Errors::RecordNotSaved+.
+    #
     # It will increment the +lock_version+ attribute if a table has the column,
     # but will not check it. Thus, a concurrent +save+ call will never cause an
     # +update!+ to fail, but an +update!+ may cause a concurrent +save+ to
     # fail.
     #
     # @param conditions [Hash] Conditions on model attributes to make a conditional update (optional)
+    # @raise [Dynamoid::Errors::StaleObjectError] if the document does not meet the specified conditions or no longer exists
+    # @raise [Dynamoid::Errors::RecordNotSaved] if an +update+ callback aborts the update
     # @return [Dynamoid::Document] self
     def update!(conditions = {})
+      aborted = true
+
       run_callbacks(:update) do
+        aborted = false
         options = {}
         if range_key
           value = read_attribute(range_key)
@@ -985,8 +993,8 @@ module Dynamoid
 
           update_item_options = options.merge(conditions: conditions)
 
-          new_attrs = Dynamoid.adapter.update_item(table_name, partition_key_dumped, update_item_options) do |t|
-            item_updater = ItemUpdaterWithDumping.new(self.class, t)
+          new_attrs = Dynamoid.adapter.update_item(table_name, partition_key_dumped, update_item_options) do |u|
+            item_updater = ItemUpdaterWithDumping.new(self.class, u)
 
             item_updater.add(lock_version: 1) if self.class.attributes[:lock_version]
 
@@ -994,7 +1002,7 @@ module Dynamoid
               item_updater.set(updated_at: DateTime.now.in_time_zone(Time.zone))
             end
 
-            yield t
+            yield u
           end
           load(Undumping.undump_attributes(new_attrs, self.class.attributes))
         rescue Dynamoid::Errors::ConditionalCheckFailedException
@@ -1003,6 +1011,10 @@ module Dynamoid
           # distinguish these two cases.
           raise Dynamoid::Errors::StaleObjectError.new(self, 'update')
         end
+      end
+
+      if aborted
+        raise Dynamoid::Errors::RecordNotSaved, self
       end
 
       self
@@ -1083,7 +1095,8 @@ module Dynamoid
     # end
     # ```
     #
-    # If a document doesn't meet conditions it just returns +false+. Otherwise it returns +true+.
+    # If a document doesn't meet conditions or any of the +before_*+ callbacks
+    # throws +:abort+ it just returns +false+. Otherwise it returns +true+.
     #
     # It will increment the +lock_version+ attribute if a table has the column,
     # but will not check it. Thus, a concurrent +save+ call will never cause an
@@ -1095,7 +1108,7 @@ module Dynamoid
     def update(conditions = {}, &block)
       update!(conditions, &block)
       true
-    rescue Dynamoid::Errors::StaleObjectError
+    rescue Dynamoid::Errors::StaleObjectError, Dynamoid::Errors::RecordNotSaved
       false
     end
 
