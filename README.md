@@ -16,6 +16,11 @@
 
 Dynamoid is an Object-Document Mapper (ODM) for Amazon DynamoDB written in Ruby. It provides a familiar Active Record interface for Rails and standalone applications, letting you model, validate, and query DynamoDB items as expressive Ruby objects instead of raw AWS SDK parameter hashes.
 
+> [!NOTE]
+> Looking for the full documentation that used to live in this README? Check out the new **[Dynamoid User
+Guides](https://dynamoid.github.io/dynamoid/guides/)**—and let us know what you think in [GitHub
+Discussions](https://github.com/Dynamoid/dynamoid/discussions/1102)!
+
 ## Key Features
 
 Dynamoid combines the familiar ergonomics of Rails' Active Record with the unique power of Amazon DynamoDB:
