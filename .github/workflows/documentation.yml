@@ -57,6 +57,7 @@ jobs:
       - name: Setup Ruby & Bundle
         uses: ruby/setup-ruby@v1
         with:
+          ruby-version: '4.0'
           bundler-cache: true
 
       - name: Build API Reference
